@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Server Monitor</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="connection-panel" aria-label="SFTP connection">
+        <div>
+          <p class="eyebrow">SFTP / SSH</p>
+          <h1>AI &#49436;&#48260; &#47784;&#45768;&#53552;&#47553;</h1>
+        </div>
+
+        <form id="connectForm" class="connection-form">
+          <label>
+            &#49436;&#48260; IP
+            <input id="host" name="host" autocomplete="off" placeholder="ex: 10.0.0.12" required />
+          </label>
+          <label>
+            &#54252;&#53944;
+            <input id="port" name="port" type="number" min="1" max="65535" value="22" required />
+          </label>
+          <label>
+            &#49324;&#50857;&#51088;&#47749;
+            <input id="username" name="username" autocomplete="username" placeholder="ubuntu" required />
+          </label>
+          <label>
+            &#48708;&#48128;&#48264;&#54840;
+            <input id="password" name="password" type="password" autocomplete="current-password" />
+          </label>
+          <label>
+            &#49352;&#47196;&#44256;&#52840; &#51452;&#44592;(&#52488;)
+            <input id="refreshSeconds" name="refreshSeconds" type="number" min="3" max="3600" value="10" required />
+          </label>
+          <label class="wide">
+            AI Metrics URL
+            <input id="aiMetricsUrl" name="aiMetricsUrl" autocomplete="off" placeholder="ex: http://127.0.0.1:8000/metrics" />
+          </label>
+          <label class="wide">
+            &#44060;&#51064;&#53412;
+            <textarea id="privateKey" name="privateKey" rows="4" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+          </label>
+          <div class="button-row">
+            <button type="submit" id="connectButton">
+              <span class="button-icon">R</span>
+              &#50672;&#44208; &#48143; &#49352;&#47196;&#44256;&#52840;
+            </button>
+            <button type="button" class="secondary-button" id="disconnectButton" disabled>
+              <span class="button-icon">X</span>
+              &#50672;&#44208; &#51333;&#47308;
+            </button>
+          </div>
+          <p class="refresh-note" id="refreshNote">&#50672;&#44208; &#54980; &#49444;&#51221;&#54620; &#51452;&#44592;&#47560;&#45796; &#51088;&#46041; &#49352;&#47196;&#44256;&#52840;&#46121;&#45768;&#45796;.</p>
+        </form>
+      </section>
+
+      <section class="monitor-panel" aria-live="polite">
+        <header class="monitor-header">
+          <div>
+            <p class="eyebrow">LIVE STATUS</p>
+            <h2 id="serverName">&#50672;&#44208; &#45824;&#44592; &#51473;</h2>
+          </div>
+          <div class="status-pill" id="statusPill">&#45824;&#44592;</div>
+        </header>
+
+        <div class="metric-grid">
+          <article class="metric-card">
+            <span>CPU</span>
+            <strong id="cpuValue">--%</strong>
+            <div class="meter"><i id="cpuMeter"></i></div>
+          </article>
+          <article class="metric-card">
+            <span>Memory</span>
+            <strong id="memoryValue">--%</strong>
+            <small id="memoryDetail">-- / -- MB</small>
+            <div class="meter"><i id="memoryMeter"></i></div>
+          </article>
+          <article class="metric-card">
+            <span>Disk</span>
+            <strong id="diskValue">--%</strong>
+            <small id="diskDetail">-- / --</small>
+            <div class="meter"><i id="diskMeter"></i></div>
+          </article>
+          <article class="metric-card">
+            <span>Load Avg</span>
+            <strong id="loadValue">--</strong>
+            <small id="uptimeValue">--</small>
+          </article>
+          <article class="metric-card">
+            <span>TTFT</span>
+            <strong id="ttftValue">--</strong>
+            <small>Time to first token</small>
+          </article>
+          <article class="metric-card">
+            <span>Token Speed</span>
+            <strong id="tokenSpeedValue">--</strong>
+            <small>output tokens/sec</small>
+          </article>
+          <article class="metric-card">
+            <span>Total Tokens</span>
+            <strong id="totalTokensValue">--</strong>
+            <small id="tokenDetail">in -- / out --</small>
+          </article>
+          <article class="metric-card">
+            <span>KV Cache</span>
+            <strong id="kvCacheValue">--%</strong>
+            <small id="requestQueueValue">running -- / waiting --</small>
+            <div class="meter"><i id="kvCacheMeter"></i></div>
+          </article>
+          <article class="metric-card">
+            <span>GPU VRAM</span>
+            <strong id="vramValue">--%</strong>
+            <small id="vramDetail">-- / -- MB</small>
+            <div class="meter"><i id="vramMeter"></i></div>
+          </article>
+        </div>
+
+        <div class="detail-grid">
+          <article class="detail-panel">
+            <h3>GPU</h3>
+            <p id="gpuValue">NVIDIA GPU &#51221;&#48372;&#44032; &#51080;&#51004;&#47732; &#54364;&#49884;&#46121;&#45768;&#45796;.</p>
+          </article>
+          <article class="detail-panel">
+            <h3>&#49345;&#50948; &#54532;&#47196;&#49464;&#49828;</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>PID</th>
+                  <th>CPU</th>
+                  <th>MEM</th>
+                  <th>COMMAND</th>
+                </tr>
+              </thead>
+              <tbody id="processTable">
+                <tr><td colspan="4">&#50672;&#44208; &#54980; &#54364;&#49884;&#46121;&#45768;&#45796;.</td></tr>
+              </tbody>
+            </table>
+          </article>
+          <article class="detail-panel wide-panel">
+            <h3>&#47784;&#45944;&#48324; &#52376;&#47532;&#47049;</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>MODEL</th>
+                  <th>INPUT TOKENS</th>
+                  <th>OUTPUT TOKENS</th>
+                  <th>OUTPUT TOKENS/S</th>
+                </tr>
+              </thead>
+              <tbody id="modelTable">
+                <tr><td colspan="4">AI metrics URL&#51012; &#51077;&#47141;&#54616;&#47732; &#54364;&#49884;&#46121;&#45768;&#45796;.</td></tr>
+              </tbody>
+            </table>
+          </article>
+        </div>
+
+        <pre id="errorBox" class="error-box" hidden></pre>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
