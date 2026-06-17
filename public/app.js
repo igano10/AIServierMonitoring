@@ -86,6 +86,34 @@ function normalizeGpu(gpu) {
   };
 }
 
+function normalizeGpus(gpus, aggregateGpu) {
+  if (Array.isArray(gpus) && gpus.length) {
+    return gpus.map((gpu, index) => ({
+      index: Number.isFinite(gpu?.index) ? gpu.index : index,
+      name: gpu?.name || "",
+      utilizationPercent: Number(gpu?.utilizationPercent || 0),
+      vramUsedMb: Number(gpu?.vramUsedMb || 0),
+      vramTotalMb: Number(gpu?.vramTotalMb || 0),
+      vramPercent: Number(gpu?.vramPercent || 0),
+      temperatureC: Number(gpu?.temperatureC || 0)
+    }));
+  }
+
+  return aggregateGpu.summary
+    ? [
+        {
+          index: 0,
+          name: aggregateGpu.name || aggregateGpu.summary,
+          utilizationPercent: aggregateGpu.utilizationPercent,
+          vramUsedMb: aggregateGpu.vramUsedMb,
+          vramTotalMb: aggregateGpu.vramTotalMb,
+          vramPercent: aggregateGpu.vramPercent,
+          temperatureC: aggregateGpu.temperatureC
+        }
+      ]
+    : [];
+}
+
 function normalizeAi(ai) {
   if (!ai) {
     return {
@@ -117,14 +145,26 @@ function normalizeAi(ai) {
 }
 
 function normalizeMetrics(metrics) {
+  const gpu = normalizeGpu(metrics.gpu);
+
   return {
     ...metrics,
     memory: metrics.memory || { totalMb: 0, usedMb: 0, percent: 0 },
     disk: metrics.disk || { used: "", total: "", percent: 0 },
-    gpu: normalizeGpu(metrics.gpu),
+    gpu,
+    gpus: normalizeGpus(metrics.gpus, gpu),
     ai: normalizeAi(metrics.ai),
     processes: Array.isArray(metrics.processes) ? metrics.processes : []
   };
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
 }
 
 function getRefreshSeconds(formData) {
@@ -166,7 +206,7 @@ function resetMetrics() {
   fields.vramValue.textContent = "--%";
   fields.vramDetail.textContent = "-- / -- MB";
   fields.vramMeter.style.width = "0%";
-  fields.gpuValue.textContent = "Connect to a server to view GPU information.";
+  fields.gpuValue.innerHTML = "Connect to a server to view GPU information.";
   fields.processTable.innerHTML = '<tr><td colspan="4">Connect to a server to view processes.</td></tr>';
   fields.modelTable.innerHTML = '<tr><td colspan="4">Connect with an AI metrics URL to view model throughput.</td></tr>';
   previousAiSample = null;
@@ -261,6 +301,29 @@ function renderModels(ai, rates) {
     .join("");
 }
 
+function renderGpuList(gpus) {
+  if (!gpus.length) {
+    fields.gpuValue.innerHTML = "No NVIDIA GPU data detected, or nvidia-smi is unavailable.";
+    return;
+  }
+
+  fields.gpuValue.innerHTML = `
+    <div class="gpu-list">
+      ${gpus
+        .map(
+          (gpu) => `
+            <div class="gpu-item">
+              <strong>GPU ${gpu.index}</strong>
+              <span>${escapeHtml(gpu.name || "Unknown GPU")}</span>
+              <small>util ${fixed(gpu.utilizationPercent, 1)}% / VRAM ${gpu.vramUsedMb} / ${gpu.vramTotalMb} MB (${fixed(gpu.vramPercent, 1)}%) / ${fixed(gpu.temperatureC, 0)}C</small>
+            </div>
+          `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
 function renderAiMetrics(metrics, checkedAt) {
   const { ai, gpu } = metrics;
   const rates = calculateAiRates(ai, checkedAt);
@@ -300,9 +363,7 @@ function renderMetrics(payload) {
   fields.diskMeter.style.width = percent(metrics.disk.percent);
   fields.loadValue.textContent = metrics.loadAverage || "--";
   fields.uptimeValue.textContent = metrics.uptime || new Date(checkedAt).toLocaleString();
-  fields.gpuValue.textContent = metrics.gpu.summary
-    ? metrics.gpu.summary.replaceAll(",", " / ")
-    : "No NVIDIA GPU data detected, or nvidia-smi is unavailable.";
+  renderGpuList(metrics.gpus);
   renderProcesses(metrics.processes);
   renderAiMetrics(metrics, checkedAt);
 }

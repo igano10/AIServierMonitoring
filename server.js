@@ -239,6 +239,26 @@ function parseMetrics(raw) {
         return [key, value.join("=")];
       })
   );
+  const gpus = lines
+    .filter((line) => line.startsWith("GPU|"))
+    .map((line) => {
+      const [, index, name, utilizationPercent, vramUsedMb, vramTotalMb, vramPercent, temperatureC] = line.split("|");
+      return {
+        index: Number(index),
+        name: name || "",
+        utilizationPercent: Number(utilizationPercent || 0),
+        vramUsedMb: Number(vramUsedMb || 0),
+        vramTotalMb: Number(vramTotalMb || 0),
+        vramPercent: Number(vramPercent || 0),
+        temperatureC: Number(temperatureC || 0)
+      };
+    });
+  const totalVramUsedMb = gpus.reduce((total, gpu) => total + gpu.vramUsedMb, 0);
+  const totalVramTotalMb = gpus.reduce((total, gpu) => total + gpu.vramTotalMb, 0);
+  const totalVramPercent = totalVramTotalMb > 0 ? (totalVramUsedMb / totalVramTotalMb) * 100 : 0;
+  const averageGpuUtilization =
+    gpus.length > 0 ? gpus.reduce((total, gpu) => total + gpu.utilizationPercent, 0) / gpus.length : 0;
+  const legacyGpu = gpus[0] || null;
 
   return {
     hostname: data.HOSTNAME || "unknown",
@@ -256,15 +276,26 @@ function parseMetrics(raw) {
       total: data.DISK_TOTAL || "",
       percent: Number(String(data.DISK_PERCENT || "0").replace("%", ""))
     },
-    gpu: {
-      summary: data.GPU || "",
-      name: data.GPU_NAME || "",
-      utilizationPercent: Number(data.GPU_UTIL || 0),
-      vramUsedMb: Number(data.GPU_MEM_USED || 0),
-      vramTotalMb: Number(data.GPU_MEM_TOTAL || 0),
-      vramPercent: Number(data.GPU_MEM_PERCENT || 0),
-      temperatureC: Number(data.GPU_TEMP || 0)
-    },
+    gpu: legacyGpu
+      ? {
+          summary: gpus.map((gpu) => `${gpu.index}: ${gpu.name}`).join("; "),
+          name: legacyGpu.name,
+          utilizationPercent: averageGpuUtilization,
+          vramUsedMb: totalVramUsedMb,
+          vramTotalMb: totalVramTotalMb,
+          vramPercent: totalVramPercent,
+          temperatureC: legacyGpu.temperatureC
+        }
+      : {
+          summary: data.GPU || "",
+          name: data.GPU_NAME || "",
+          utilizationPercent: Number(data.GPU_UTIL || 0),
+          vramUsedMb: Number(data.GPU_MEM_USED || 0),
+          vramTotalMb: Number(data.GPU_MEM_TOTAL || 0),
+          vramPercent: Number(data.GPU_MEM_PERCENT || 0),
+          temperatureC: Number(data.GPU_TEMP || 0)
+        },
+    gpus,
     ai: safeParseAiMetrics(extractAiMetricsRaw(raw)),
     processes: lines
       .filter((line) => line.startsWith("PROC|"))
@@ -302,8 +333,8 @@ echo "CPU_USAGE=$(awk "BEGIN {printf \"%.1f\", 100 - $CPU_IDLE}")"
 free -m | awk '/Mem:/ {printf "MEM_TOTAL=%s\nMEM_USED=%s\nMEM_PERCENT=%.1f\n", $2, $3, ($3/$2)*100}'
 df -h / | awk 'NR==2 {print "DISK_USED="$3"\nDISK_TOTAL="$2"\nDISK_PERCENT="$5}'
 if command -v nvidia-smi >/dev/null 2>&1; then
-  echo "GPU=$(nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits | head -n 1)"
-  nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits | head -n 1 | awk -F, '{gsub(/^ +| +$/, "", $1); gsub(/^ +| +$/, "", $2); gsub(/^ +| +$/, "", $3); gsub(/^ +| +$/, "", $4); gsub(/^ +| +$/, "", $5); printf "GPU_NAME=%s\nGPU_UTIL=%s\nGPU_MEM_USED=%s\nGPU_MEM_TOTAL=%s\nGPU_MEM_PERCENT=%.1f\nGPU_TEMP=%s\n", $1, $2, $3, $4, ($3/$4)*100, $5}'
+  echo "GPU=NVIDIA GPU data available"
+  nvidia-smi --query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits | awk -F, '{for (i=1; i<=6; i++) gsub(/^ +| +$/, "", $i); percent=($5>0 ? ($4/$5)*100 : 0); printf "GPU|%s|%s|%s|%s|%s|%.1f|%s\n", $1, $2, $3, $4, $5, percent, $6}'
 else
   echo "GPU="
 fi

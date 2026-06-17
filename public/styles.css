@@ -250,6 +250,32 @@ button:disabled {
   line-height: 1.5;
 }
 
+.gpu-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.gpu-item {
+  display: grid;
+  gap: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px;
+  background: #ffffff;
+}
+
+.gpu-item strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.gpu-item span,
+.gpu-item small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 table {
   width: 100%;
   margin-top: 12px;
